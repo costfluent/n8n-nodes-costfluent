@@ -1,10 +1,13 @@
 {
   "secret": "whsec_golden_delivery",
   "headers": {
-    "X-Costfluent-Signature": "sha256=ad74d04bd51a4a9831bb2b9b0b25c60d84a4a56f5e51b373d8cff617ec4b3a66",
+    "webhook-id": "delivery-0192a3b4c5d67e8f9a0b1c2d3e4f5a6b",
+    "webhook-timestamp": "1792398600",
+    "X-Costfluent-Signature": "sha256=a2e612be310c8ef41419641e30e3aa52348adee6c3fd646a5260ca674e28f5bc",
+    "webhook-signature": "v1,umFsoPqy8LxCG8V9xoUB5ryz/8NOLVT9ZDae9mpXSsA=",
     "X-Costfluent-Event": "savings_item_status",
     "X-Costfluent-Delivery": "delivery-0192a3b4c5d67e8f9a0b1c2d3e4f5a6b",
     "Content-Type": "application/json; charset=utf-8"
   },
-  "body": "{\"event_type\":\"savings_item_status\",\"schema_version\":1,\"subject\":\"Savings opportunity accepted: Rightsize db-prod-1\",\"content\":\"Rightsize db-prod-1 was accepted. It\\u0027s worth EUR 412.50 a month \\u0026 starts today.\",\"html_content\":\"\\u003Cp\\u003ERightsize db-prod-1 was accepted. It\\u0027s worth EUR 412.50 a month \\u0026 starts today.\\u003C/p\\u003E\",\"timestamp\":\"2026-10-19T08:30:00.0000000Z\",\"app_id\":\"app_KlsefE89a0qcjQ4fKjtMXQ\",\"delivery_id\":\"delivery-0192a3b4c5d67e8f9a0b1c2d3e4f5a6b\",\"occurred_at\":\"2026-10-19T08:29:58.1234560Z\",\"data\":{\"opportunity_id\":\"sav_PSwbCgAAAECAAAAAAAAAAQ\",\"workspace_id\":\"wsp_HjovbVxLbk2PcBEiM0RVZg\",\"title\":\"Rightsize db-prod-1\",\"status\":\"accepted\",\"previous_status\":\"open\",\"estimated_monthly_saving\":412.50,\"currency\":\"EUR\",\"changed_at\":\"2026-10-19T08:29:58Z\"}}"
+  "body": "{\"event_type\":\"savings_item_status\",\"schema_version\":1,\"subject\":\"Savings opportunity accepted: Rightsize db-prod-1\",\"content\":\"Rightsize db-prod-1 was accepted. It\\u0027s worth EUR 412.50 a month \\u0026 starts today.\",\"html_content\":\"\\u003Cp\\u003ERightsize db-prod-1 was accepted. It\\u0027s worth EUR 412.50 a month \\u0026 starts today.\\u003C/p\\u003E\",\"timestamp\":\"2026-10-19T08:30:00.0000000Z\",\"app_id\":\"app_KlsefE89a0qcjQ4fKjtMXQ\",\"delivery_id\":\"delivery-0192a3b4c5d67e8f9a0b1c2d3e4f5a6b\",\"event_id\":\"evt_fioMX0Gdg0um4nHE2LMPlQ\",\"occurred_at\":\"2026-10-19T08:29:58.1234560Z\",\"test\":false,\"data\":{\"opportunity_id\":\"sav_PSwbCgAAAECAAAAAAAAAAQ\",\"workspace_id\":\"wsp_HjovbVxLbk2PcBEiM0RVZg\",\"title\":\"Rightsize db-prod-1\",\"status\":\"accepted\",\"previous_status\":\"open\",\"estimated_monthly_saving\":412.50,\"currency\":\"EUR\",\"changed_at\":\"2026-10-19T08:29:58Z\"},\"links\":{\"console\":\"https://app.costfluent.com/savings?ws=wsp_HjovbVxLbk2PcBEiM0RVZg\",\"api\":\"https://api.costfluent.com/v1/savings-items/sav_PSwbCgAAAECAAAAAAAAAAQ\"}}"
 }

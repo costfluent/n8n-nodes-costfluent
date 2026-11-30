@@ -107,7 +107,9 @@ One item: the body Costfluent sent, as it was signed:
   "timestamp": "2026-10-19T08:00:00.0000000Z",
   "app_id": "app_Xk2pQ9vLr4mN8tY1wZ3aBc",
   "delivery_id": "delivery-0192a3b4c5d67e8f9a0b1c2d3e4f5a6b",
+  "event_id": "evt_fioMX0Gdg0um4nHE2LMPlQ",
   "occurred_at": "2026-10-19T07:59:58.1234560Z",
+  "test": false,
   "data": {
     "opportunity_id": "sav_Rk7mV2pQx9LnT4wY8cZ1aB",
     "workspace_id": "wsp_Hq3nB8xLm2vK9tR4yP7cWd",
@@ -117,6 +119,10 @@ One item: the body Costfluent sent, as it was signed:
     "estimated_monthly_saving": 120.5,
     "currency": "EUR",
     "changed_at": "2026-10-19T07:59:58Z"
+  },
+  "links": {
+    "console": "https://app.costfluent.com/savings?ws=wsp_Hq3nB8xLm2vK9tR4yP7cWd",
+    "api": "https://api.costfluent.com/v1/savings-items/sav_Rk7mV2pQx9LnT4wY8cZ1aB"
   }
 }
 ```
@@ -125,13 +131,17 @@ Costfluent retries a delivery that failed, so a workflow can start twice for one
 `delivery_id` is the same on every attempt at one delivery, so drop an item whose `delivery_id` the
 workflow already handled. It is `null` for a channel test, which has none. A body from before
 Costfluent signed `delivery_id` takes it from the request's `X-Costfluent-Delivery` header.
+`event_id` is the same in every delivery of one change, to any webhook, so a workflow two webhooks
+reach can handle the change once; it is `null` for a test send.
 `occurred_at` is when the change happened, the same on every attempt, so order changes by it rather
-than by `timestamp`.
+than by `timestamp`. `test` is `true` for a test send, such as the channel test, which no change
+caused: filter on it before acting.
 
 Branch on `event_type`, and read ids and figures from `data` rather than from the text in
-`subject` and `content`, whose wording can change. `timestamp` is when this attempt was sent, in
-UTC. Ids are the ones the Public API uses, instants are UTC, and the enumerated values below are
-spelled as shown:
+`subject` and `content`, whose wording can change. `links.console` opens the event in the
+Costfluent console, and `links.api` is the Public API route that reads its object, `null` where
+none does. `timestamp` is when this attempt was sent, in UTC. Ids are the ones the Public API uses,
+instants are UTC, and the enumerated values below are spelled as shown:
 
 | Event | Fields of `data` |
 |---|---|

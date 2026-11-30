@@ -255,10 +255,10 @@ describe("the backend's golden delivery", () => {
 		clock.now = realNow;
 	});
 
-	async function receive(received: Buffer) {
+	async function receive(received: Buffer, headers: Record<string, string> = golden.headers) {
 		const { context, response } = webhookContext({
 			rawBody: received,
-			headers: golden.headers,
+			headers,
 			events: ['savings_item_status'],
 			staticData: { appId: body.app_id, signingSecret: golden.secret },
 		});
@@ -295,6 +295,33 @@ describe("the backend's golden delivery", () => {
 
 		expect(result.workflowData).toBeUndefined();
 		expect(response).toEqual({ status: 401, body: 'Unauthorized', ended: true });
+	});
+
+	it('is refused with 401 when its webhook-signature is wrong, whatever its legacy signature says', async () => {
+		const { result, response } = await receive(rawBody, {
+			...golden.headers,
+			'webhook-signature': `v1,${Buffer.alloc(32).toString('base64')}`,
+		});
+
+		expect(result.workflowData).toBeUndefined();
+		expect(response).toEqual({ status: 401, body: 'Unauthorized', ended: true });
+	});
+
+	it('is refused with 401 when its webhook-timestamp is six minutes from this clock', async () => {
+		clock.now = () => Date.parse(body.timestamp) + 6 * 60 * 1000;
+		const { result, response } = await receive(rawBody);
+
+		expect(result.workflowData).toBeUndefined();
+		expect(response).toEqual({ status: 401, body: 'Unauthorized', ended: true });
+	});
+
+	it('starts the workflow on its legacy signature alone when a proxy dropped the webhook-* headers', async () => {
+		const legacyOnly = Object.fromEntries(
+			Object.entries(golden.headers).filter(([name]) => !name.startsWith('webhook-')),
+		);
+		const { result } = await receive(rawBody, legacyOnly);
+
+		expect(result.workflowData).toEqual([[{ json: JSON.parse(golden.body) }]]);
 	});
 });
 
