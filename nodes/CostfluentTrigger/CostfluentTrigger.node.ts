@@ -16,9 +16,7 @@ import {
 	costfluentApiRequestUnlessNotFound,
 } from '../shared/transport';
 import { clock } from './clock';
-import { isValidSignature } from './signature';
-
-const SIGNATURE_HEADER = 'x-costfluent-signature';
+import { isValidDelivery } from './signature';
 
 // The same on every attempt at one notification, so a workflow can drop a retried delivery. A
 // channel test sends none. The body's delivery_id carries the same key under the signature, so the
@@ -305,7 +303,7 @@ export class CostfluentTrigger implements INodeType {
 			typeof secret !== 'string' ||
 			secret === '' ||
 			rawBody === undefined ||
-			!isValidSignature(rawBody, req.header(SIGNATURE_HEADER), secret)
+			!isValidDelivery(rawBody, (name) => req.header(name), secret, clock.now())
 		) {
 			return respond(this, 401, 'Unauthorized');
 		}
