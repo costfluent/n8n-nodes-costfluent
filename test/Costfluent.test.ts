@@ -1,8 +1,15 @@
-import { NodeOperationError, type IDataObject, type IExecuteFunctions } from 'n8n-workflow';
+import {
+	NodeApiError,
+	NodeOperationError,
+	type IDataObject,
+	type IExecuteFunctions,
+	type JsonObject,
+} from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
 
 import { Costfluent } from '../nodes/Costfluent/Costfluent.node';
-import { executeContext } from './fakes';
+import { costfluentApiRequestUnlessNotFound } from '../nodes/shared/transport';
+import { executeContext, fullResponse } from './fakes';
 
 const WORKSPACE = 'wsp_AAAAAAAAAAAAAAAAAAAAAA';
 const REPORT = 'crp_AAAAAAAAAAAAAAAAAAAAAA';
@@ -358,13 +365,14 @@ describe('cost data version', () => {
 		data: ids.map((id) => ({ id })),
 		...(version === undefined ? {} : { meta: { dataVersion: version, totalRecords: 10_001 } }),
 	});
+	const DETAIL = 'The data changed since page 1.';
 	// The error n8n raises for an HTTP error answer: the status, and the parsed problem body.
 	const problem = (status: number, code: string) =>
 		Object.assign(new Error(`Request failed with status code ${status}`), {
 			httpCode: String(status),
 			response: {
 				status,
-				data: { title: 'Conflict', status, code, detail: 'The data changed since page 1.' },
+				data: { title: 'Conflict', status, code, detail: DETAIL },
 			},
 		});
 	const conflict = () => problem(409, 'conflict');
@@ -454,8 +462,15 @@ describe('cost data version', () => {
 
 		const [items] = await node.execute.call(context);
 
-		expect(items).toHaveLength(1);
-		expect(items[0].json.error).toMatch(/kept changing/);
+		expect(items).toEqual([
+			{
+				json: {
+					error:
+						'The Costfluent cost data kept changing while /v1/costs was read: a provider sync landed during each of 3 reads: Run the node again once the sync has finished.',
+				},
+				pairedItem: { item: 0 },
+			},
+		]);
 	});
 
 	it('cost getData with a limit spanning two pages pins the second page too', async () => {
@@ -508,7 +523,7 @@ describe('cost data version', () => {
 
 		expect(requests).toHaveLength(2);
 		expect(thrown).toBeInstanceOf(NodeOperationError);
-		expect(thrown).toMatchObject({ message, context: { itemIndex: 0 } });
+		expect(thrown).toMatchObject({ message, description: DETAIL, context: { itemIndex: 0 } });
 	});
 
 	it.each([
@@ -538,7 +553,11 @@ describe('cost data version', () => {
 
 		expect(conflicted.requests).toHaveLength(2);
 		expect(thrown).toBeInstanceOf(NodeOperationError);
-		expect(thrown).toMatchObject({ message: INVALID, context: { itemIndex: 0 } });
+		expect(thrown).toMatchObject({
+			message: INVALID,
+			description: DETAIL,
+			context: { itemIndex: 0 },
+		});
 	});
 });
 
@@ -617,6 +636,189 @@ describe('errors', () => {
 			{ json: { error: 'Request failed with status code 403' }, pairedItem: { item: 0 } },
 		]);
 	});
+});
+
+describe('problem details', () => {
+	const costs = operations['cost getData'];
+	const GROUP_BY_REASON = 'groupBy must be one of ServiceName, ResourceId, Region, Tag:<key>';
+	const VALIDATION = {
+		title: 'Bad Request',
+		status: 400,
+		code: 'validation_failed',
+		detail: 'One or more validation errors occurred.',
+		errors: [{ name: 'groupBy', reason: GROUP_BY_REASON }],
+	};
+	// The detail, then each field reason the detail does not already state, as the clients compose it.
+	const VALIDATION_TEXT = `One or more validation errors occurred.; groupBy: ${GROUP_BY_REASON}`;
+	const BAD_REQUEST = 'Bad request - please check your parameters';
+
+	// The error axios raises for an HTTP error answer, as httpRequestWithAuthentication throws it: its
+	// fields, and its class name, by which NodeApiError reads the status. A stand-in, because the
+	// node's lint refuses an import of axios, which is not one of its dependencies.
+	class AxiosError extends Error {
+		readonly isAxiosError = true;
+		readonly code: string;
+		readonly status: number;
+		readonly response: { status: number; statusText: string; headers: IDataObject; data: unknown };
+
+		constructor(status: number, data: unknown) {
+			super(`Request failed with status code ${status}`);
+			this.name = 'AxiosError';
+			this.code = status >= 500 ? 'ERR_BAD_RESPONSE' : 'ERR_BAD_REQUEST';
+			this.status = status;
+			this.response = { status, statusText: '', headers: {}, data };
+		}
+	}
+	const axiosError = (status: number, data: unknown) => new AxiosError(status, data);
+	const continuing = (context: IExecuteFunctions) => {
+		(context as unknown as { continueOnFail: () => boolean }).continueOnFail = () => true;
+		return context;
+	};
+
+	it('cost getData fails with the detail and the refused field of a 400', async () => {
+		const { context } = executeContext({ ...costs.parameters, returnAll: true }, [
+			axiosError(400, VALIDATION),
+		]);
+
+		const error = await failure(context);
+
+		expect(error).toBeInstanceOf(NodeOperationError);
+		expect(error).toMatchObject({
+			message: BAD_REQUEST,
+			description: VALIDATION_TEXT,
+			context: { itemIndex: 0 },
+		});
+	});
+
+	it('cost getData outputs the detail and the refused field of a 400 when the node continues on fail', async () => {
+		const { context } = executeContext({ ...costs.parameters, returnAll: true }, [
+			axiosError(400, VALIDATION),
+		]);
+
+		const [items] = await node.execute.call(continuing(context));
+
+		expect(items).toEqual([
+			{ json: { error: `${BAD_REQUEST}: ${VALIDATION_TEXT}` }, pairedItem: { item: 0 } },
+		]);
+	});
+
+	it.each([
+		[
+			'a 403 naming the missing capability',
+			axiosError(403, {
+				title: 'Forbidden',
+				status: 403,
+				code: 'forbidden',
+				detail: "The API token lacks the capability 'costs:read'.",
+			}),
+			FORBIDDEN,
+			"The API token lacks the capability 'costs:read'.",
+		],
+		[
+			'a 400 whose detail already states the field reason',
+			axiosError(400, {
+				...VALIDATION,
+				detail: `${GROUP_BY_REASON}.`,
+				errors: [
+					{ name: 'groupBy', reason: GROUP_BY_REASON },
+					{ name: 'generalErrors', reason: 'The range may span at most 366 days' },
+				],
+			}),
+			BAD_REQUEST,
+			`${GROUP_BY_REASON}.; The range may span at most 366 days`,
+		],
+		[
+			'a 422 with no detail, whose reasons name no field',
+			axiosError(422, {
+				title: 'Unprocessable Entity',
+				status: 422,
+				code: 'validation_failed',
+				errors: [
+					null,
+					{ name: 'amount', reason: '' },
+					{ name: '', reason: 'The budget amount must be positive' },
+				],
+			}),
+			'Your request is invalid or could not be processed by the service',
+			'The budget amount must be positive',
+		],
+		[
+			'a 404 with neither detail nor errors',
+			axiosError(404, { title: 'Not Found', status: 404, code: 'not_found', errors: 'none' }),
+			'The resource you are requesting could not be found',
+			'Not Found',
+		],
+		[
+			'a 400 already wrapped by n8n',
+			new NodeApiError(
+				{ id: 'n', name: 'n', type: 't', typeVersion: 1, position: [0, 0], parameters: {} },
+				axiosError(400, VALIDATION) as unknown as JsonObject,
+			),
+			BAD_REQUEST,
+			VALIDATION_TEXT,
+		],
+		[
+			"a proxy's plain 502",
+			axiosError(502, '<html><body>502 Bad Gateway</body></html>'),
+			'Bad gateway - the service failed to handle your request',
+			'Request failed with status code 502',
+		],
+	])('workspace get fails on %s', async (_, response, message, description) => {
+		const { context } = executeContext(
+			{ resource: 'workspace', operation: 'get', workspaceId: WORKSPACE },
+			[response],
+		);
+
+		const error = await failure(context);
+
+		expect(error).toBeInstanceOf(NodeOperationError);
+		expect(error).toMatchObject({ message, description, context: { itemIndex: 0 } });
+	});
+
+	it('cost getData reads again from page 1 when a page answers an axios 409 conflict', async () => {
+		const VERSION = '3f2a9c0d1e4b5a68';
+		const conflict = axiosError(409, {
+			title: 'Conflict',
+			status: 409,
+			code: 'conflict',
+			detail: 'The data changed since page 1.',
+		});
+		const { context, requests } = executeContext({ ...costs.parameters, returnAll: true }, [
+			{
+				links: { next: nextLink(costs.path, costs.qs, 2, 5000) },
+				data: [{ id: 1 }],
+				meta: { dataVersion: VERSION },
+			},
+			conflict,
+			{ links: { next: null }, data: [{ id: 10 }], meta: { dataVersion: VERSION } },
+		]);
+
+		const [items] = await node.execute.call(context);
+
+		expect(requests).toHaveLength(3);
+		expect(items.map((i) => i.json.id)).toEqual([10]);
+	});
+
+	it.each([
+		['answered with a status', fullResponse(400, VALIDATION)],
+		['thrown', axiosError(400, VALIDATION)],
+	])(
+		'a refusal the trigger reads unless it is gone carries the problem when %s',
+		async (_, response) => {
+			const { context } = executeContext({}, [response]);
+
+			const error = await costfluentApiRequestUnlessNotFound
+				.call(context, 'DELETE', '/v1/apps/app_1')
+				.catch((thrown: unknown) => thrown);
+
+			expect(error).toBeInstanceOf(NodeApiError);
+			expect(error).toMatchObject({
+				message: BAD_REQUEST,
+				httpCode: '400',
+				description: VALIDATION_TEXT,
+			});
+		},
+	);
 });
 
 describe('several input items', () => {

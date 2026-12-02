@@ -50,6 +50,72 @@ async function baseUrl(this: Context): Promise<string> {
 	return value;
 }
 
+// The name the API files an error under when it names no request field.
+const GENERAL_ERRORS_FIELD = 'generalErrors';
+
+interface Problem {
+	title: string;
+	detail?: unknown;
+	errors?: unknown;
+}
+
+function isProblem(body: unknown): body is Problem {
+	return (
+		typeof body === 'object' &&
+		body !== null &&
+		'code' in body &&
+		typeof body.code === 'string' &&
+		'title' in body &&
+		typeof body.title === 'string' &&
+		'status' in body &&
+		typeof body.status === 'number'
+	);
+}
+
+/**
+ * What a problem body says: its detail, then each field reason the detail does not already state,
+ * by the rule the TypeScript and Python clients share. n8n's NodeApiError reads a description only
+ * from a body's message or error.message, which the API's problem details do not carry, so without
+ * this the API's detail never reaches the user. Undefined for a body that is no problem (a proxy's
+ * plain 502), which keeps n8n's own description.
+ */
+function describeProblem(body: unknown): string | undefined {
+	if (!isProblem(body)) {
+		return undefined;
+	}
+	const detail = typeof body.detail === 'string' ? body.detail : '';
+	const parts = detail === '' ? [] : [detail];
+	const entries: unknown[] = Array.isArray(body.errors) ? body.errors : [];
+	for (const entry of entries) {
+		if (typeof entry !== 'object' || entry === null) {
+			continue;
+		}
+		const reason = 'reason' in entry ? entry.reason : undefined;
+		const name = 'name' in entry ? entry.name : undefined;
+		if (
+			typeof reason === 'string' &&
+			reason !== '' &&
+			!detail.toLowerCase().includes(reason.toLowerCase())
+		) {
+			const named = typeof name === 'string' && name !== '' && name !== GENERAL_ERRORS_FIELD;
+			parts.push(named ? `${name}: ${reason}` : reason);
+		}
+	}
+	return parts.length > 0 ? parts.join('; ') : body.title;
+}
+
+/** The NodeApiError for a failed request, described by the API's problem details when it sent them. */
+function apiError(this: Context, error: unknown): NodeApiError {
+	const wrapped = new NodeApiError(this.getNode(), error as JsonObject);
+	// An error already wrapped comes back from the constructor unchanged, its options ignored, so the
+	// description is set on the result, read from the body the wrapping kept.
+	const description = describeProblem(wrapped.context.data);
+	if (description !== undefined) {
+		wrapped.description = description;
+	}
+	return wrapped;
+}
+
 async function requestOptions(
 	this: Context,
 	method: IHttpRequestMethods,
@@ -94,7 +160,7 @@ export async function costfluentApiRequest(
 			options,
 		)) as IDataObject;
 	} catch (error) {
-		throw new NodeApiError(this.getNode(), error as JsonObject);
+		throw apiError.call(this, error);
 	}
 }
 
@@ -119,7 +185,7 @@ export async function costfluentApiRequestUnlessNotFound(
 			options,
 		)) as IN8nHttpFullResponse;
 	} catch (error) {
-		throw new NodeApiError(this.getNode(), error as JsonObject);
+		throw apiError.call(this, error);
 	}
 	if (response.statusCode === 404) {
 		return undefined;
@@ -131,6 +197,7 @@ export async function costfluentApiRequestUnlessNotFound(
 	if (response.statusCode >= 400) {
 		throw new NodeApiError(this.getNode(), responseBody, {
 			httpCode: String(response.statusCode),
+			description: describeProblem(responseBody),
 		});
 	}
 	return responseBody as IDataObject;
