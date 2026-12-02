@@ -5,7 +5,7 @@ import type {
 	INodeType,
 	INodeTypeDescription,
 } from 'n8n-workflow';
-import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
+import { NodeConnectionTypes, NodeError, NodeOperationError } from 'n8n-workflow';
 
 import {
 	CREDENTIAL_NAME,
@@ -248,7 +248,12 @@ export class Costfluent implements INodeType {
 				}
 			} catch (error) {
 				if (this.continueOnFail()) {
-					returnData.push({ json: { error: (error as Error).message }, pairedItem: { item: i } });
+					// The description holds what the API said, such as the field it refused; the message
+					// alone is n8n's sentence for the status.
+					const { message } = error as Error;
+					const description = error instanceof NodeError ? error.description : undefined;
+					const text = description ? `${message}: ${description}` : message;
+					returnData.push({ json: { error: text }, pairedItem: { item: i } });
 					continue;
 				}
 				const nodeError = new NodeOperationError(this.getNode(), error as Error);
