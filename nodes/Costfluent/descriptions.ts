@@ -264,7 +264,7 @@ const costProperties: INodeProperties[] = [
 				name: 'Get Data',
 				value: 'getData',
 				action: 'Get cost data',
-				description: 'Read cost rows grouped by up to three dimensions',
+				description: 'Read cost rows grouped by up to four dimensions',
 			},
 			{
 				name: 'Get Summary',
@@ -287,6 +287,15 @@ const costProperties: INodeProperties[] = [
 		options: [
 			costOptions[0],
 			costOptions[1],
+			{
+				displayName: 'Count Of',
+				name: 'countOf',
+				type: 'string',
+				default: '',
+				placeholder: 'SubAccount',
+				description:
+					'With Measure set to Count, the dimension whose distinct values each row counts instead of resources, written as in Group By',
+			},
 			costOptions[2],
 			{
 				displayName: 'Granularity',
@@ -307,7 +316,7 @@ const costProperties: INodeProperties[] = [
 				type: 'string',
 				default: '',
 				placeholder: 'ServiceName,Tag:team',
-				description: 'Up to three comma-separated dimensions, in order',
+				description: 'Up to four comma-separated dimensions, in order',
 			},
 			costOptions[3],
 			costOptions[4],

@@ -5,8 +5,12 @@ import vectors from './testdata/webhook-vectors.json';
 
 // The Go SDK's vectors (costfluent/testdata/webhook-vectors.json in costfluent-go), copied here
 // unchanged: the three clients verify the same cases. The node answers only whether a delivery verifies, so each case's error code is moot.
+// A case's secret is its secretPrefix and secret joined, as the file never holds a whole whsec_ secret
+// (its _comment says why).
+const cases = vectors.cases.map((c) => ({ ...c, secret: ('secretPrefix' in c ? c.secretPrefix : '') + c.secret }));
+
 describe('isValidDelivery', () => {
-	it.each(vectors.cases.map((c) => [c.name, c] as const))('%s', (_, c) => {
+	it.each(cases.map((c) => [c.name, c] as const))('%s', (_, c) => {
 		const headers = new Map(Object.entries(c.headers).map(([name, value]) => [name.toLowerCase(), value]));
 		const valid = isValidDelivery(
 			Buffer.from(c.body, 'utf8'),
