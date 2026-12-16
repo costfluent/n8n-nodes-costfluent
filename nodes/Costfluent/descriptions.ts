@@ -328,6 +328,11 @@ const costProperties: INodeProperties[] = [
 				options: [
 					{ name: 'Cost', value: 'cost' },
 					{ name: 'Count', value: 'count' },
+					{
+						name: 'Normalized Usage',
+						value: 'normalizedUsage',
+						description: 'AWS EC2 and RDS instance hours weighted by their size',
+					},
 					{ name: 'Usage', value: 'usage' },
 				],
 				default: 'cost',
