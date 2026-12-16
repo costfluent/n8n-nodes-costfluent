@@ -315,6 +315,21 @@ it('action node: every choice of an enumerated option is a value the API takes',
 	expect(checked).toBeGreaterThan(0);
 });
 
+// The other direction for the measure: a measure the API takes and the node leaves out is one a
+// workflow cannot read, so every value of the contract's CostMeasure is a choice of Get Data.
+it('action node: Get Data offers every measure the API takes', () => {
+	const measure = actionProperties
+		.filter((property) => property.type === 'collection')
+		.flatMap(collectionFields)
+		.find((option) => option.name === 'measure');
+	expect(measure, 'the node offers no measure').toBeDefined();
+	const contractMeasures = enumValues(
+		field(field(field(contract, 'components'), 'schemas'), 'CostMeasure'),
+	);
+	expect(contractMeasures).toContain('normalizedUsage');
+	expect([...choiceValues(measure as INodeProperties)].sort()).toEqual([...contractMeasures].sort());
+});
+
 // A switch the user adds to the node starts at its default, so a default other than the API's
 // sends the opposite of what leaving the switch out would answer, and the two totals disagree.
 it('action node: every boolean option defaults to what the API does without it', async () => {
